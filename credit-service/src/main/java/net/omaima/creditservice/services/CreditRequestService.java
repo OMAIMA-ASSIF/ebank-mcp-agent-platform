@@ -3,7 +3,9 @@ package net.omaima.creditservice.services;
 import net.omaima.creditservice.entities.CreditRequest;
 import net.omaima.creditservice.enums.CreditRequestChannel;
 import net.omaima.creditservice.enums.CreditRequestStatus;
+import net.omaima.creditservice.events.CreditRequestCreatedEvent;
 import net.omaima.creditservice.repository.CreditRequestRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,10 +21,16 @@ public class CreditRequestService {
 
     private final CreditRequestRepository repository;
     private final Clock clock;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public CreditRequestService(CreditRequestRepository repository, Clock clock) {
+    public CreditRequestService(
+            CreditRequestRepository repository,
+            Clock clock,
+            ApplicationEventPublisher eventPublisher
+    ) {
         this.repository = repository;
         this.clock = clock;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -41,7 +49,9 @@ public class CreditRequestService {
                 channel,
                 Instant.now(clock)
         );
-        return repository.save(request);
+        CreditRequest savedRequest = repository.save(request);
+        eventPublisher.publishEvent(CreditRequestCreatedEvent.from(savedRequest));
+        return savedRequest;
     }
 
     @Transactional(readOnly = true)

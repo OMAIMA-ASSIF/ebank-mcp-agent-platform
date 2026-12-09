@@ -3,19 +3,31 @@ package net.omaima.creditservice;
 import net.omaima.creditservice.entities.CreditRequest;
 import net.omaima.creditservice.enums.CreditRequestStatus;
 import net.omaima.creditservice.enums.CreditRequestChannel;
+import net.omaima.creditservice.events.CreditRequestCreatedEvent;
 import net.omaima.creditservice.repository.CreditRequestRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -35,9 +47,17 @@ class CreditRequestControllerTests {
     @Autowired
     private CreditRequestRepository repository;
 
+    @MockitoBean
+    private KafkaTemplate<String, CreditRequestCreatedEvent> kafkaTemplate;
+
     @BeforeEach
     void clearRequests() {
         repository.deleteAll();
+        when(kafkaTemplate.send(
+                anyString(),
+                anyString(),
+                any(CreditRequestCreatedEvent.class)
+        )).thenReturn(CompletableFuture.completedFuture(null));
     }
 
     @Test
@@ -63,6 +83,15 @@ class CreditRequestControllerTests {
             assertThat(request.getStatus()).isEqualTo(CreditRequestStatus.PENDING);
             assertThat(request.getSubmittedAt()).isBeforeOrEqualTo(Instant.now());
         });
+
+        ArgumentCaptor<String> referenceCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<CreditRequestCreatedEvent> eventCaptor =
+                ArgumentCaptor.forClass(CreditRequestCreatedEvent.class);
+        verify(kafkaTemplate).send(eq("credit-request-events"), referenceCaptor.capture(), eventCaptor.capture());
+        assertThat(eventCaptor.getValue().eventId()).isNotNull();
+        assertThat(eventCaptor.getValue().eventType()).isEqualTo("CREDIT_REQUEST_CREATED");
+        assertThat(eventCaptor.getValue().reference()).isEqualTo(referenceCaptor.getValue());
+        assertThat(eventCaptor.getValue().clientSubject()).isEqualTo("client-a");
     }
 
     @Test
@@ -75,6 +104,7 @@ class CreditRequestControllerTests {
                 .andExpect(status().isUnauthorized());
 
         assertThat(repository.count()).isZero();
+        verifyNoInteractions(kafkaTemplate);
     }
 
     @Test
@@ -88,6 +118,41 @@ class CreditRequestControllerTests {
                 .andExpect(status().isBadRequest());
 
         assertThat(repository.count()).isZero();
+        verifyNoInteractions(kafkaTemplate);
+    }
+
+    @Test
+    void assignsUniqueEventIdAndUsesRequestReferenceAsKafkaKey() throws Exception {
+        String requestBody = """
+                {"amount": 12500.00, "duration": 24}
+                """;
+
+        mockMvc.perform(post("/credit-requests")
+                        .principal(() -> "client-a")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/credit-requests")
+                        .principal(() -> "client-a")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isCreated());
+
+        ArgumentCaptor<String> referenceCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<CreditRequestCreatedEvent> eventCaptor =
+                ArgumentCaptor.forClass(CreditRequestCreatedEvent.class);
+        verify(kafkaTemplate, times(2)).send(
+                eq("credit-request-events"),
+                referenceCaptor.capture(),
+                eventCaptor.capture()
+        );
+
+        assertThat(eventCaptor.getAllValues())
+                .extracting(CreditRequestCreatedEvent::eventId)
+                .doesNotHaveDuplicates();
+        assertThat(eventCaptor.getAllValues())
+                .extracting(CreditRequestCreatedEvent::reference)
+                .containsExactlyElementsOf(referenceCaptor.getAllValues());
     }
 
     @Test
