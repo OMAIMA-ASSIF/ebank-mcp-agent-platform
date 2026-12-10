@@ -27,6 +27,7 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/credit-requests/telegram-link/consume")
                         .hasRole("TELEGRAM_BOT")
                         .requestMatchers("/mcp", "/mcp/**").hasRole("TELEGRAM_BOT")
+                        .requestMatchers("/advisor/credit-requests/**").hasRole("Conseiller")
                         .requestMatchers("/credit-requests/**").hasRole("Client")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(resourceServer -> resourceServer

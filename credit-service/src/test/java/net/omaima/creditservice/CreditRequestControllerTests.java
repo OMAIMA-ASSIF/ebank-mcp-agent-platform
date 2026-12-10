@@ -27,6 +27,7 @@ import org.springframework.security.oauth2.jwt.BadJwtException;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -328,6 +329,173 @@ class CreditRequestControllerTests {
 
         mockMvc.perform(get("/mcp").with(clientToken("client-a")))
         .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void advisorCanAcceptRequestAndDecisionIsImmutable() throws Exception {
+        CreditRequest request = saveRequest(
+                "CR-advisor-accept",
+                "client-a",
+                CreditRequestStatus.PENDING,
+                Instant.parse("2026-03-01T10:00:00Z")
+        );
+
+        mockMvc.perform(post("/advisor/credit-requests/{reference}/decision", request.getReference())
+                        .with(advisorToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"decision":"ACCEPTED"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACCEPTED"))
+                .andExpect(jsonPath("$.decidedAt").isNotEmpty())
+                .andExpect(jsonPath("$.decisionReason").doesNotExist());
+
+        CreditRequest saved = repository.findByReferenceAndClientSubject(
+                request.getReference(),
+                "client-a"
+        ).orElseThrow();
+        assertThat(saved.getStatus()).isEqualTo(CreditRequestStatus.ACCEPTED);
+        assertThat(saved.getDecidedAt()).isNotNull();
+
+        mockMvc.perform(post("/advisor/credit-requests/{reference}/decision", request.getReference())
+                        .with(advisorToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"decision":"REFUSED","reason":"Deuxième décision"}
+                                """))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void refusalRequiresReasonAndStoresIt() throws Exception {
+        CreditRequest request = saveRequest(
+                "CR-advisor-refuse",
+                "client-a",
+                CreditRequestStatus.PENDING,
+                Instant.parse("2026-03-02T10:00:00Z")
+        );
+
+        mockMvc.perform(post("/advisor/credit-requests/{reference}/decision", request.getReference())
+                        .with(advisorToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"decision":"REFUSED","reason":"  "}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        assertThat(repository.findById(request.getId()).orElseThrow().getStatus())
+                .isEqualTo(CreditRequestStatus.PENDING);
+
+        mockMvc.perform(post("/advisor/credit-requests/{reference}/decision", request.getReference())
+                        .with(advisorToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of(
+                                "decision",
+                                "REFUSED",
+                                "reason",
+                                "x".repeat(2001)
+                        ))))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/advisor/credit-requests/{reference}/decision", request.getReference())
+                        .with(advisorToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"decision":"REFUSED","reason":"Revenus insuffisants"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REFUSED"))
+                .andExpect(jsonPath("$.decisionReason").value("Revenus insuffisants"))
+                .andExpect(jsonPath("$.decidedAt").isNotEmpty());
+    }
+
+    @Test
+    void advisorStatisticsCountRequestsBySubmissionDateAndAverageDecisionDelay() throws Exception {
+        saveRequest(
+                "CR-stats-pending",
+                "client-a",
+                CreditRequestStatus.PENDING,
+                Instant.parse("2026-03-02T12:00:00Z")
+        );
+        saveDecidedRequest(
+                "CR-stats-accepted",
+                CreditRequestStatus.ACCEPTED,
+                Instant.parse("2026-03-02T10:00:00Z"),
+                Instant.parse("2026-03-02T11:00:00Z")
+        );
+        saveDecidedRequest(
+                "CR-stats-refused",
+                CreditRequestStatus.REFUSED,
+                Instant.parse("2026-03-03T10:00:00Z"),
+                Instant.parse("2026-03-03T12:00:00Z")
+        );
+        saveRequest(
+                "CR-stats-outside",
+                "client-a",
+                CreditRequestStatus.PENDING,
+                Instant.parse("2026-03-04T10:00:00Z")
+        );
+
+        mockMvc.perform(get("/advisor/credit-requests/statistics")
+                        .with(advisorToken())
+                        .param("from", "2026-03-02")
+                        .param("to", "2026-03-03"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pendingCount").value(1))
+                .andExpect(jsonPath("$.acceptedCount").value(1))
+                .andExpect(jsonPath("$.refusedCount").value(1))
+                .andExpect(jsonPath("$.averageDecisionTimeSeconds").value(5400.00));
+    }
+
+    @Test
+    void advisorEndpointsRequireAdvisorRole() throws Exception {
+        mockMvc.perform(get("/advisor/credit-requests").with(clientToken("client-a")))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/advisor/credit-requests/statistics")
+                        .with(advisorToken())
+                        .param("from", "2026-03-04")
+                        .param("to", "2026-03-02"))
+                .andExpect(status().isBadRequest());
+    }
+
+    private CreditRequest saveRequest(
+            String reference,
+            String subject,
+            CreditRequestStatus status,
+            Instant submittedAt
+    ) {
+        return repository.save(new CreditRequest(
+                reference,
+                new BigDecimal("12500.00"),
+                24,
+                subject,
+                status,
+                CreditRequestChannel.ANGULAR,
+                submittedAt
+        ));
+    }
+
+    private CreditRequest saveDecidedRequest(
+            String reference,
+            CreditRequestStatus status,
+            Instant submittedAt,
+            Instant decidedAt
+    ) {
+        CreditRequest request = saveRequest(reference, "client-a", CreditRequestStatus.PENDING, submittedAt);
+        request.decide(status, status == CreditRequestStatus.REFUSED ? "Motif de test" : null, decidedAt);
+        return repository.save(request);
+    }
+
+    private RequestPostProcessor advisorToken() {
+        return jwt()
+                .authorities(new SimpleGrantedAuthority("ROLE_Conseiller"))
+                .jwt(token -> token
+                        .claim("sub", "advisor-a")
+                        .claim("realm_access", java.util.Map.of(
+                                "roles", java.util.List.of("Conseiller")
+                        )));
     }
 
     private RequestPostProcessor clientToken(String subject) {

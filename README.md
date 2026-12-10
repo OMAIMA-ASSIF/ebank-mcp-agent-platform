@@ -143,6 +143,36 @@ KEYCLOAK_BOT_CLIENT_SECRET=<secret généré par Keycloak>
 
 Dans la configuration de la Gateway, l'origine Angular est limitée à `http://localhost:4200`. Pour une autre origine locale, définir `ANGULAR_ALLOWED_ORIGIN` sans réintroduire de wildcard.
 
+### API de décision conseiller (responsabilité B2)
+
+Les routes conseiller sont protégées par le rôle realm `Conseiller` :
+
+- `GET http://localhost:9999/CREDIT-SERVICE/advisor/credit-requests` : liste des demandes triées par date de dépôt décroissante.
+- `POST http://localhost:9999/CREDIT-SERVICE/advisor/credit-requests/{reference}/decision` : décide une demande en attente.
+- `GET http://localhost:9999/CREDIT-SERVICE/advisor/credit-requests/statistics?from=AAAA-MM-JJ&to=AAAA-MM-JJ` : compte les états et calcule le délai moyen dépôt→décision en secondes, sur les dates de dépôt inclusives interprétées en UTC.
+
+Exemple PowerShell, après avoir obtenu un jeton d'accès d'un utilisateur conseiller fictif dans Keycloak :
+
+```powershell
+$advisorToken = "<jeton d'accès du compte conseiller de démonstration>"
+$headers = @{ Authorization = "Bearer $advisorToken" }
+$baseUrl = "http://localhost:9999/CREDIT-SERVICE/advisor/credit-requests"
+
+Invoke-RestMethod -Headers $headers -Uri $baseUrl
+Invoke-RestMethod -Headers $headers -Uri "$baseUrl/statistics?from=2026-03-01&to=2026-03-31"
+Invoke-RestMethod -Method Post -Headers $headers -ContentType "application/json" `
+  -Body '{"decision":"ACCEPTED"}' -Uri "$baseUrl/CR-REFERENCE/decision"
+Invoke-RestMethod -Method Post -Headers $headers -ContentType "application/json" `
+  -Body '{"decision":"REFUSED","reason":"Motif de démonstration"}' `
+  -Uri "$baseUrl/CR-REFERENCE/decision"
+```
+
+Le motif est obligatoire pour un refus; une demande déjà décidée ne peut pas être modifiée (HTTP 409). Vérifier que le motif/date de décision sont renvoyés et enregistrés, qu'un utilisateur `Client` reçoit HTTP 403, et qu'une plage de dates filtre selon la date de dépôt. Pour refaire les tests automatisés :
+
+```powershell
+.\mvnw.cmd -f credit-service\pom.xml '-Dtest=CreditRequestControllerTests' test
+```
+
 ### Démarrage local
 
 Depuis la racine du dépôt, lancer chaque commande dans un terminal séparé, dans l'ordre :
