@@ -76,6 +76,34 @@
     </div>
   </section>
 
+  <section class="card shadow-sm mb-4" aria-labelledby="telegram-link-title">
+    <div class="card-body p-4">
+      <h2 id="telegram-link-title" class="h4">Lier mon compte Telegram</h2>
+      <p class="text-secondary">Générez un code temporaire, envoyez <code>/link CODE</code> au bot, puis utilisez <code>/credit</code> pour déposer une demande.</p>
+      <button
+        class="btn btn-outline-primary"
+        type="button"
+        [disabled]="isCreatingTelegramLink"
+        (click)="createTelegramLink()"
+      >
+        @if (isCreatingTelegramLink) {
+          Génération en cours…
+        } @else {
+          Générer un code de liaison
+        }
+      </button>
+      @if (telegramLinkError) {
+        <div class="alert alert-danger mt-3 mb-0" role="alert">{{ telegramLinkError }}</div>
+      }
+      @if (telegramLinkCode && telegramLinkExpiresAt) {
+        <div class="alert alert-info mt-3 mb-0" role="status">
+          <p class="mb-1">Envoyez <code>/link {{ telegramLinkCode }}</code> au bot. Ne partagez pas ce code.</p>
+          <p class="mb-0">Ce code expire le {{ telegramLinkExpiresAt | date: 'short' }} et ne peut être utilisé qu’une fois.</p>
+        </div>
+      }
+    </div>
+  </section>
+
   <section aria-labelledby="my-requests-title">
     <h2 id="my-requests-title" class="h4 mb-3">Mes demandes</h2>
 

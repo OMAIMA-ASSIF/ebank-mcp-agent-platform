@@ -9,6 +9,7 @@ describe('CreditRequests', () => {
   let component: CreditRequests;
   let service: {
     create: ReturnType<typeof vi.fn>;
+    createTelegramLinkCode: ReturnType<typeof vi.fn>;
     findMine: ReturnType<typeof vi.fn>;
   };
 
@@ -25,6 +26,7 @@ describe('CreditRequests', () => {
   beforeEach(async () => {
     service = {
       create: vi.fn(),
+      createTelegramLinkCode: vi.fn(),
       findMine: vi.fn().mockReturnValue(of([request])),
     };
 
@@ -80,5 +82,18 @@ describe('CreditRequests', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).toContain('Connectez-vous avec un compte client');
+  });
+
+  it('displays the one-time Telegram link code returned by the API', () => {
+    service.createTelegramLinkCode.mockReturnValue(of({
+      code: 'one-time-code',
+      expiresAt: '2026-12-09T12:10:00Z',
+    }));
+
+    fixture.nativeElement.querySelector('button[type="button"]').click();
+    fixture.detectChanges();
+
+    expect(service.createTelegramLinkCode).toHaveBeenCalledOnce();
+    expect(fixture.nativeElement.textContent).toContain('/link one-time-code');
   });
 });

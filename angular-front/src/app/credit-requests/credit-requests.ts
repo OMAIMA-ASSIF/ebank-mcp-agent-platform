@@ -30,6 +30,10 @@ export class CreditRequests implements OnInit {
   successReference: string | null = null;
   loadError: string | null = null;
   submitError: string | null = null;
+  telegramLinkCode: string | null = null;
+  telegramLinkExpiresAt: string | null = null;
+  telegramLinkError: string | null = null;
+  isCreatingTelegramLink = false;
 
   ngOnInit(): void {
     this.loadRequests();
@@ -62,6 +66,27 @@ export class CreditRequests implements OnInit {
       error: (error: HttpErrorResponse) => {
         this.isSubmitting = false;
         this.submitError = this.getErrorMessage(error);
+      },
+    });
+  }
+
+  createTelegramLink(): void {
+    this.telegramLinkError = null;
+    this.telegramLinkCode = null;
+    this.telegramLinkExpiresAt = null;
+    this.isCreatingTelegramLink = true;
+
+    this.creditRequestsService.createTelegramLinkCode().subscribe({
+      next: (link) => {
+        this.telegramLinkCode = link.code;
+        this.telegramLinkExpiresAt = link.expiresAt;
+        this.isCreatingTelegramLink = false;
+      },
+      error: (error: HttpErrorResponse) => {
+        this.isCreatingTelegramLink = false;
+        this.telegramLinkError = error.status === 409
+          ? 'Un compte Telegram est déjà lié à votre compte.'
+          : this.getErrorMessage(error);
       },
     });
   }

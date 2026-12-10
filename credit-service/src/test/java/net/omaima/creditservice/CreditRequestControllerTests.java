@@ -1,10 +1,15 @@
 package net.omaima.creditservice;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import net.omaima.creditservice.entities.CreditRequest;
+import net.omaima.creditservice.entities.TelegramAccount;
 import net.omaima.creditservice.enums.CreditRequestStatus;
 import net.omaima.creditservice.enums.CreditRequestChannel;
 import net.omaima.creditservice.events.CreditRequestCreatedEvent;
 import net.omaima.creditservice.repository.CreditRequestRepository;
+import net.omaima.creditservice.repository.TelegramAccountRepository;
+import net.omaima.creditservice.repository.TelegramLinkCodeRepository;
+import net.omaima.creditservice.tools.CreditRequestMcpTools;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -21,6 +26,7 @@ import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -47,12 +53,26 @@ class CreditRequestControllerTests {
     @Autowired
     private CreditRequestRepository repository;
 
+    @Autowired
+    private TelegramAccountRepository telegramAccountRepository;
+
+    @Autowired
+    private TelegramLinkCodeRepository telegramLinkCodeRepository;
+
+    @Autowired
+    private CreditRequestMcpTools creditRequestMcpTools;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
     @MockitoBean
     private KafkaTemplate<String, CreditRequestCreatedEvent> kafkaTemplate;
 
     @BeforeEach
     void clearRequests() {
         repository.deleteAll();
+        telegramAccountRepository.deleteAll();
+        telegramLinkCodeRepository.deleteAll();
         when(kafkaTemplate.send(
                 anyString(),
                 anyString(),
@@ -174,5 +194,62 @@ class CreditRequestControllerTests {
         mockMvc.perform(get("/credit-requests/" + request.getReference())
                         .principal(() -> "client-b"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void telegramLinkCodeIsHashedConsumedOnceAndBindsTheActualChat() throws Exception {
+        String response = mockMvc.perform(post("/credit-requests/telegram-link")
+                        .principal(() -> "client-telegram"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String code = objectMapper.readTree(response).get("code").asText();
+
+        assertThat(code).isNotBlank();
+        assertThat(telegramLinkCodeRepository.findAll())
+                .singleElement()
+                .satisfies(storedCode -> assertThat(storedCode.getCodeHash()).isNotEqualTo(code));
+
+        mockMvc.perform(post("/credit-requests/telegram-link/consume")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                java.util.Map.of("code", code, "telegramChatId", "998877")
+                        )))
+                .andExpect(status().isNoContent());
+
+        assertThat(telegramAccountRepository.findByTelegramChatId("998877"))
+                .get()
+                .extracting(TelegramAccount::getClientSubject)
+                .isEqualTo("client-telegram");
+
+        mockMvc.perform(post("/credit-requests/telegram-link/consume")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                java.util.Map.of("code", code, "telegramChatId", "998877")
+                        )))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void telegramMcpToolCreatesRequestsOnlyForLinkedChat() {
+        telegramAccountRepository.save(new TelegramAccount("client-telegram", "998877", Instant.now()));
+
+        String reference = creditRequestMcpTools.createCreditRequestFromTelegram(
+                "998877",
+                new BigDecimal("12500.00"),
+                24
+        );
+
+        assertThat(repository.findByReferenceAndClientSubject(reference, "client-telegram"))
+                .get()
+                .satisfies(request -> assertThat(request.getChannel()).isEqualTo(CreditRequestChannel.TELEGRAM));
+
+        assertThatThrownBy(() -> creditRequestMcpTools.createCreditRequestFromTelegram(
+                "another-chat",
+                new BigDecimal("12500.00"),
+                24
+        )).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(repository.count()).isEqualTo(1);
     }
 }
