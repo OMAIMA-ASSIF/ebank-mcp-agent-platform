@@ -87,6 +87,10 @@ public class TelegramBot extends TelegramLongPollingBot {
                 return;
             }
 
+            if (messageText != null && handleStatusCommand(chatId, messageText)) {
+                return;
+            }
+
             TelegramCreditWorkflow.Outcome creditOutcome = creditWorkflow.handle(chatId, messageText);
             if (creditOutcome.handled()) {
                 if (creditOutcome.submission() == null) {
@@ -202,7 +206,35 @@ public class TelegramBot extends TelegramLongPollingBot {
             return false;
         }
         String command = messageText.strip().split("\\s+", 2)[0].split("@", 2)[0];
-        return command.equalsIgnoreCase("/link") || command.equalsIgnoreCase("/credit");
+        return command.equalsIgnoreCase("/link")
+                || command.equalsIgnoreCase("/credit")
+                || command.equalsIgnoreCase("/status");
+    }
+
+    private boolean handleStatusCommand(long chatId, String messageText) throws TelegramApiException {
+        String[] parts = messageText.strip().split("\\s+", 2);
+        String command = parts[0].split("@", 2)[0];
+        if (!command.equalsIgnoreCase("/status")) {
+            return false;
+        }
+        if (parts.length != 2 || parts[1].isBlank()) {
+            sendTextMessage(chatId, "Utilisation : /status suivi de la référence de votre demande.");
+            return true;
+        }
+
+        try {
+            sendTextMessage(
+                    chatId,
+                    creditRequestMcpClient.getCreditRequestStatus(chatId, parts[1].strip())
+            );
+        } catch (RuntimeException exception) {
+            LOGGER.error("Telegram credit status lookup failed for chat {}", chatId, exception);
+            sendTextMessage(
+                    chatId,
+                    "La consultation a échoué. Vérifiez que votre compte Telegram est lié et réessayez."
+            );
+        }
+        return true;
     }
 
     private void submitCreditRequest(

@@ -182,4 +182,10 @@ npx ng test --watch=false --ts-config tsconfig.credit-requests.spec.json --inclu
 
 Pour vérifier la publication Kafka, démarrer également le broker, déposer une demande, puis contrôler qu'un événement apparaît dans `credit-request-events` avec la référence comme clé. La publication se fait après commit en base; sans broker, consulter les journaux du service crédit en cas d'échec.
 
-> **État d'intégration :** les tests automatisés couvrent le service, le flux de confirmation, la liaison et le composant Angular. Le test complet avec Keycloak, le broker réel et l'API Telegram dépend de leurs configurations et de l'intégration finale du projet. Le tableau conseiller et le microservice de notifications relèvent de la responsabilité B et ne sont pas décrits ici comme réalisés.
+### Extension retenue — suivi du statut par Telegram
+
+Après avoir déposé une demande, envoyer `/status CR-...` au bot en conversation privée. Le service vérifie que le chat Telegram est lié, puis recherche la référence pour le sujet client associé. Une référence appartenant à un autre client donne le même résultat qu'une référence absente; elle ne révèle ni le statut ni l'existence de la demande.
+
+**Critère de vérification :** depuis un chat lié au client propriétaire, `/status <référence>` renvoie le statut; depuis un autre chat lié à un autre client, la même commande renvoie « Aucune demande trouvée pour cette référence dans votre compte. » Le test `telegramStatusToolOnlyRevealsRequestsOwnedByTheLinkedClient` couvre cette séparation.
+
+> **État d'intégration :** les tests automatisés couvrent le service, le flux de confirmation, la liaison, le suivi Telegram et le composant Angular. Le test complet avec Keycloak, le broker réel et l'API Telegram dépend de leurs configurations et de l'intégration finale du projet. Le tableau conseiller et le microservice de notifications relèvent de la responsabilité B et ne sont pas décrits ici comme réalisés.

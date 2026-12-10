@@ -25,24 +25,38 @@ public class CreditRequestMcpClient {
     }
 
     public String createConfirmedRequest(long telegramChatId, BigDecimal amount, int duration) {
-        McpSchema.CallToolResult result = client().callTool(new McpSchema.CallToolRequest(
+        return callTool(
                 "createCreditRequestFromTelegram",
                 Map.of(
                         "telegramChatId", String.valueOf(telegramChatId),
                         "amount", amount,
                         "duration", duration
                 )
-        ));
+        );
+    }
+
+    public String getCreditRequestStatus(long telegramChatId, String reference) {
+        return callTool(
+                "getCreditRequestStatusFromTelegram",
+                Map.of(
+                        "telegramChatId", String.valueOf(telegramChatId),
+                        "reference", reference
+                )
+        );
+    }
+
+    private String callTool(String toolName, Map<String, Object> arguments) {
+        McpSchema.CallToolResult result = client().callTool(new McpSchema.CallToolRequest(toolName, arguments));
         if (Boolean.TRUE.equals(result.isError())) {
-            throw new IllegalStateException("The credit service rejected the Telegram request.");
+            throw new IllegalStateException("The credit service rejected the Telegram tool call.");
         }
         return result.content().stream()
                 .filter(McpSchema.TextContent.class::isInstance)
                 .map(McpSchema.TextContent.class::cast)
                 .map(McpSchema.TextContent::text)
-                .filter(reference -> !reference.isBlank())
+                .filter(text -> !text.isBlank())
                 .findFirst()
-                .orElseThrow(() -> new IllegalStateException("The credit service returned no request reference."));
+                .orElseThrow(() -> new IllegalStateException("The credit service returned no text result."));
     }
 
     private McpSyncClient client() {

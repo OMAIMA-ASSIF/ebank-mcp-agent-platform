@@ -252,4 +252,29 @@ class CreditRequestControllerTests {
         )).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         assertThat(repository.count()).isEqualTo(1);
     }
+
+    @Test
+    void telegramStatusToolOnlyRevealsRequestsOwnedByTheLinkedClient() {
+        telegramAccountRepository.save(new TelegramAccount("client-a", "chat-a", Instant.now()));
+        telegramAccountRepository.save(new TelegramAccount("client-b", "chat-b", Instant.now()));
+        CreditRequest request = repository.save(new CreditRequest(
+                "CR-private-reference",
+                new BigDecimal("12500.00"),
+                24,
+                "client-a",
+                CreditRequestStatus.ACCEPTED,
+                CreditRequestChannel.TELEGRAM,
+                Instant.now()
+        ));
+
+        assertThat(creditRequestMcpTools.getCreditRequestStatusFromTelegram(
+                "chat-a",
+                request.getReference()
+        )).contains("CR-private-reference", "Acceptée");
+
+        assertThat(creditRequestMcpTools.getCreditRequestStatusFromTelegram(
+                "chat-b",
+                request.getReference()
+        )).isEqualTo("Aucune demande trouvée pour cette référence dans votre compte.");
+    }
 }
