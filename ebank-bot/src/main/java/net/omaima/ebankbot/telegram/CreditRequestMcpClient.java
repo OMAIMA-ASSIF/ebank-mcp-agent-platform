@@ -1,5 +1,6 @@
 package net.omaima.ebankbot.telegram;
 
+import net.omaima.ebankbot.security.KeycloakClientCredentialsTokenProvider;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
@@ -16,12 +17,15 @@ import java.util.Map;
 public class CreditRequestMcpClient {
 
     private final String mcpUrl;
+    private final KeycloakClientCredentialsTokenProvider tokenProvider;
     private volatile McpSyncClient client;
 
     public CreditRequestMcpClient(
+            KeycloakClientCredentialsTokenProvider tokenProvider,
             @Value("${credit-service.mcp-url:http://localhost:8059/mcp}") String mcpUrl
     ) {
         this.mcpUrl = mcpUrl;
+        this.tokenProvider = tokenProvider;
     }
 
     public String createConfirmedRequest(long telegramChatId, BigDecimal amount, int duration) {
@@ -67,7 +71,11 @@ public class CreditRequestMcpClient {
         synchronized (this) {
             if (client == null) {
                 McpSyncClient newClient = McpClient.sync(
-                                HttpClientStreamableHttpTransport.builder(mcpUrl).build()
+                                HttpClientStreamableHttpTransport.builder(mcpUrl)
+                                        .httpRequestCustomizer((builder, method, endpoint, body, context) ->
+                                                builder.header("Authorization",
+                                                        "Bearer " + tokenProvider.getAccessToken()))
+                                        .build()
                         )
                         .requestTimeout(Duration.ofSeconds(15))
                         .build();

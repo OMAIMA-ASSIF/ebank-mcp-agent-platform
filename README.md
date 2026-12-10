@@ -108,10 +108,40 @@ Cette section documente les deux parcours de dépôt ajoutés : l'espace Angular
 
 - Utiliser un JDK compatible avec Java 21 pour les microservices et Node.js/npm compatibles avec le projet Angular.
 - Les configurations locales du bot référencent `GROQ_API_KEY`, `TELEGRAM_TOKEN` et `DISCORD_TOKEN`. Définir les valeurs dans l'environnement local ou dans les Run Configurations d'IntelliJ; ne jamais les ajouter au dépôt.
+- Le service de crédit valide les JWT avec le realm `ebank` de Keycloak. Angular utilise le client public `ebank-angular` avec PKCE; aucun secret client n'est nécessaire côté navigateur.
+- Le bot utilise le flux OAuth2 `client_credentials` pour appeler MCP et consommer un code Telegram. Son secret doit rester dans `KEYCLOAK_BOT_CLIENT_SECRET` dans la configuration locale d'IntelliJ.
 - Pour vérifier la publication Kafka, le broker doit être disponible à `localhost:9092`, ou son adresse doit être fournie dans `KAFKA_BOOTSTRAP_SERVERS`. Le sujet de création est `credit-request-events`. Aucun fichier Compose ou script de démarrage Kafka n'est fourni dans le dépôt.
 - Le service de crédit utilise actuellement une base H2 en mémoire. Les demandes, codes et associations Telegram sont donc perdus à l'arrêt du service.
-- La génération du code de liaison, le dépôt Angular et la consultation des demandes nécessitent un `Principal` client. L'intégration Keycloak/OIDC et la protection des API sont encore à fournir par la responsabilité sécurité; ne pas contourner ces contrôles ni transmettre une identité choisie par le client.
+- La Gateway refuse les requêtes API sans JWT (sauf le health check). Le service de crédit vérifie également chaque jeton et exige le rôle `Client` pour les parcours client; MCP et la consommation d'un code Telegram exigent le rôle technique `TELEGRAM_BOT`. Le sujet client provient du claim `sub` validé par Keycloak.
 - Le bot est configuré pour joindre localement le service crédit sur `8059` (REST et MCP). Les adresses devront être adaptées si les services ne tournent pas sur la même machine.
+
+### Authentification Keycloak locale
+
+Depuis la racine du dépôt, définir un mot de passe administrateur local (non commité), puis lancer Keycloak et importer le realm :
+
+```powershell
+$env:KEYCLOAK_ADMIN_PASSWORD = Read-Host "Mot de passe administrateur Keycloak"
+docker compose -f keycloak\compose.yaml up -d
+```
+
+Le realm `ebank` et le client Angular public sont importés depuis `keycloak\ebank-realm.json`. L'interface d'administration est disponible à `http://localhost:8080/admin` et le realm à `http://localhost:8080/realms/ebank`.
+
+Dans le realm `ebank`, créer deux utilisateurs fictifs (`client-demo` et `advisor-demo`), définir leurs mots de passe dans Keycloak, puis leur attribuer respectivement les rôles realm `Client` et `Conseiller`. Ne pas utiliser de vrais comptes ou mots de passe.
+
+Pour autoriser le bot, créer dans ce realm un client `ebank-bot` avec l'authentification client activée, le flux standard et les accès directs désactivés, et le flux `Service accounts roles` activé. Attribuer le rôle realm `TELEGRAM_BOT` à son compte de service. Copier le secret généré par Keycloak uniquement dans l'environnement local du bot. Dans IntelliJ, définir les variables suivantes dans les configurations d'exécution `credit-service` et `ebank-bot` :
+
+```text
+KEYCLOAK_ISSUER_URI=http://localhost:8080/realms/ebank
+```
+
+Dans la configuration d'exécution `ebank-bot`, ajouter également :
+
+```text
+KEYCLOAK_BOT_CLIENT_ID=ebank-bot
+KEYCLOAK_BOT_CLIENT_SECRET=<secret généré par Keycloak>
+```
+
+Dans la configuration de la Gateway, l'origine Angular est limitée à `http://localhost:4200`. Pour une autre origine locale, définir `ANGULAR_ALLOWED_ORIGIN` sans réintroduire de wildcard.
 
 ### Démarrage local
 
@@ -143,11 +173,13 @@ npm ci
 npm start
 ```
 
+Après connexion avec `client-demo`, ouvrir `http://localhost:4200/credit-requests`. Un utilisateur `advisor-demo` ne reçoit pas les autorisations client. Le contrôle serveur reste effectif même si un appel HTTP est fait sans passer par l'interface.
+
 Le service de découverte utilise le port `8761`, le service crédit `8059`, la Gateway `9999`, le bot `8058` et le serveur de développement Angular utilise le port `4200` par défaut. L'API Angular appelle `http://localhost:9999/CREDIT-SERVICE/credit-requests`.
 
 ### Parcours 1 — dépôt depuis l'espace client
 
-1. Une fois l'authentification client disponible, ouvrir `http://localhost:4200/credit-requests`.
+1. Après authentification avec un compte ayant le rôle `Client`, ouvrir `http://localhost:4200/credit-requests`.
 2. Saisir un montant et une durée entière en mois, puis confirmer le dépôt.
 3. Vérifier que l'interface affiche la référence retournée et que la demande apparaît dans « Mes demandes » avec le canal `Angular`.
 4. Générer un code de liaison uniquement si le parcours Telegram est également à tester. Le code expire après 10 minutes et ne peut être utilisé qu'une fois; ne pas le partager.
@@ -169,7 +201,7 @@ Le service de découverte utilise le port `8761`, le service crédit `8059`, la 
 Depuis la racine :
 
 ```powershell
-.\mvnw.cmd -f credit-service\pom.xml test
+.\mvnw.cmd -f credit-service\pom.xml '-Dtest=CreditRequestControllerTests,KeycloakRealmRoleConverterTests' test
 .\mvnw.cmd -f ebank-bot\pom.xml -Dtest=TelegramCreditWorkflowTests test
 ```
 

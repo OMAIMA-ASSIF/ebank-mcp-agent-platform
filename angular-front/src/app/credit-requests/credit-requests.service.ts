@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { CreateCreditRequest, CreditRequest } from './credit-request.model';
+import { runtimeConfig } from '../config/runtime-config';
 
 export interface TelegramLinkCode {
   code: string;
@@ -11,7 +12,7 @@ export interface TelegramLinkCode {
 @Injectable({ providedIn: 'root' })
 export class CreditRequestsService {
   private readonly http = inject(HttpClient);
-  private readonly apiUrl = 'http://localhost:9999/CREDIT-SERVICE/credit-requests';
+  private readonly apiUrl = `${runtimeConfig.apiBaseUrl}/CREDIT-SERVICE/credit-requests`;
 
   create(request: CreateCreditRequest): Observable<CreditRequest> {
     return this.http.post<CreditRequest>(this.apiUrl, request);
