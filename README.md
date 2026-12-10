@@ -99,3 +99,87 @@ Test de l'historique de conversation
 Creation d'un nouveau compte
 
 ![img_13.png](img_13.png)
+
+## Partie 4 : Parcours de demandes de crédit
+
+Cette section documente les deux parcours de dépôt ajoutés : l'espace Angular du client et le bot Telegram. Le service `credit-service` enregistre les demandes des deux canaux, leur attribue une référence et publie un événement Kafka après l'enregistrement.
+
+### Prérequis et limites connues
+
+- Utiliser un JDK compatible avec Java 21 pour les microservices et Node.js/npm compatibles avec le projet Angular.
+- Les configurations locales du bot référencent `GROQ_API_KEY`, `TELEGRAM_TOKEN` et `DISCORD_TOKEN`. Définir les valeurs dans l'environnement local ou dans les Run Configurations d'IntelliJ; ne jamais les ajouter au dépôt.
+- Pour vérifier la publication Kafka, le broker doit être disponible à `localhost:9092`, ou son adresse doit être fournie dans `KAFKA_BOOTSTRAP_SERVERS`. Le sujet de création est `credit-request-events`. Aucun fichier Compose ou script de démarrage Kafka n'est fourni dans le dépôt.
+- Le service de crédit utilise actuellement une base H2 en mémoire. Les demandes, codes et associations Telegram sont donc perdus à l'arrêt du service.
+- La génération du code de liaison, le dépôt Angular et la consultation des demandes nécessitent un `Principal` client. L'intégration Keycloak/OIDC et la protection des API sont encore à fournir par la responsabilité sécurité; ne pas contourner ces contrôles ni transmettre une identité choisie par le client.
+- Le bot est configuré pour joindre localement le service crédit sur `8059` (REST et MCP). Les adresses devront être adaptées si les services ne tournent pas sur la même machine.
+
+### Démarrage local
+
+Depuis la racine du dépôt, lancer chaque commande dans un terminal séparé, dans l'ordre :
+
+```powershell
+.\mvnw.cmd -f discovery-service\pom.xml spring-boot:run
+```
+
+```powershell
+.\mvnw.cmd -f credit-service\pom.xml spring-boot:run
+```
+
+```powershell
+.\mvnw.cmd -f gateway-service\pom.xml spring-boot:run
+```
+
+Pour le parcours Telegram, définir les variables locales du bot puis démarrer celui-ci :
+
+```powershell
+.\mvnw.cmd -f ebank-bot\pom.xml spring-boot:run
+```
+
+Pour l'espace Angular :
+
+```powershell
+Set-Location angular-front
+npm ci
+npm start
+```
+
+Le service de découverte utilise le port `8761`, le service crédit `8059`, la Gateway `9999`, le bot `8058` et le serveur de développement Angular utilise le port `4200` par défaut. L'API Angular appelle `http://localhost:9999/CREDIT-SERVICE/credit-requests`.
+
+### Parcours 1 — dépôt depuis l'espace client
+
+1. Une fois l'authentification client disponible, ouvrir `http://localhost:4200/credit-requests`.
+2. Saisir un montant et une durée entière en mois, puis confirmer le dépôt.
+3. Vérifier que l'interface affiche la référence retournée et que la demande apparaît dans « Mes demandes » avec le canal `Angular`.
+4. Générer un code de liaison uniquement si le parcours Telegram est également à tester. Le code expire après 10 minutes et ne peut être utilisé qu'une fois; ne pas le partager.
+
+**Résultat attendu :** une demande `PENDING` est créée pour le sujet du client authentifié et apparaît dans sa liste. Les endpoints de création et de lecture utilisent `Principal`; l'identité ne doit pas être fournie dans le corps de la requête.
+
+### Parcours 2 — dépôt depuis Telegram/MCP
+
+1. Depuis l'espace client authentifié, générer un code de liaison.
+2. Dans une conversation privée avec le bot, envoyer `/link CODE` avant l'expiration du code.
+3. Envoyer `/credit`, puis répondre au bot avec le montant et la durée en mois.
+4. Vérifier le récapitulatif, puis répondre `CONFIRMER` (ou `OUI`) pour créer la demande. Pour abandonner, répondre `ANNULER` (ou `NON`). Une conversation non confirmée expire après 10 minutes.
+5. Après confirmation, vérifier que le bot renvoie une référence et que la demande apparaît dans l'espace client avec le canal `Telegram`.
+
+**Résultat attendu :** le bot associe le chat Telegram reçu de l'Update au client associé au code. L'outil MCP crée la demande pour ce client lié; l'identifiant du chat n'est pas choisi par le modèle IA. La liaison et le dépôt ne sont acceptés que dans une conversation privée.
+
+### Vérifications automatisées
+
+Depuis la racine :
+
+```powershell
+.\mvnw.cmd -f credit-service\pom.xml test
+.\mvnw.cmd -f ebank-bot\pom.xml -Dtest=TelegramCreditWorkflowTests test
+```
+
+Depuis `angular-front` :
+
+```powershell
+npm run build
+npx ng test --watch=false --ts-config tsconfig.credit-requests.spec.json --include src/app/credit-requests/credit-requests.spec.ts
+```
+
+Pour vérifier la publication Kafka, démarrer également le broker, déposer une demande, puis contrôler qu'un événement apparaît dans `credit-request-events` avec la référence comme clé. La publication se fait après commit en base; sans broker, consulter les journaux du service crédit en cas d'échec.
+
+> **État d'intégration :** les tests automatisés couvrent le service, le flux de confirmation, la liaison et le composant Angular. Le test complet avec Keycloak, le broker réel et l'API Telegram dépend de leurs configurations et de l'intégration finale du projet. Le tableau conseiller et le microservice de notifications relèvent de la responsabilité B et ne sont pas décrits ici comme réalisés.
