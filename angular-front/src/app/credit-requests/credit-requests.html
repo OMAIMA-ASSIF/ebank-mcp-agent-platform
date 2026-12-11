@@ -4,6 +4,43 @@
     <p class="text-secondary mb-0">Déposez une demande et suivez son traitement.</p>
   </header>
 
+  <section class="card shadow-sm mb-4" aria-labelledby="credit-notifications-title">
+    <div class="card-body p-4">
+      <h2 id="credit-notifications-title" class="h4 mb-3">Notifications de décision</h2>
+
+      @if (isLoadingNotifications) {
+        <div class="d-flex align-items-center gap-2 text-secondary" role="status">
+          <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+          Chargement des notifications…
+        </div>
+      }
+
+      @if (notificationLoadError) {
+        <div class="alert alert-warning mb-0" role="alert">{{ notificationLoadError }}</div>
+      }
+
+      @if (!isLoadingNotifications && !notificationLoadError && hasLoadedNotifications && notifications.length === 0) {
+        <p class="text-secondary mb-0">Vous n’avez pas encore de notification de décision.</p>
+      }
+
+      @if (!notificationLoadError && notifications.length > 0) {
+        <ul class="list-group list-group-flush">
+          @for (notification of notifications; track notification.eventId) {
+            <li class="list-group-item px-0">
+              <strong>
+                Votre demande {{ notification.reference }} a été
+                {{ notification.decision === 'ACCEPTED' ? 'acceptée' : 'refusée' }}.
+              </strong>
+              <span class="d-block text-secondary small">
+                {{ notification.occurredAt | date: 'short' }}
+              </span>
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  </section>
+
   <section class="card shadow-sm mb-4" aria-labelledby="create-request-title">
     <div class="card-body p-4">
       <h2 id="create-request-title" class="h4 mb-3">Nouvelle demande</h2>

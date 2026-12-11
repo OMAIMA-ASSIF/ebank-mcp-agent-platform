@@ -192,6 +192,41 @@ npx ng test --watch=false --ts-config tsconfig.advisor-dashboard.spec.json --inc
 
 Le test ciblé vérifie l'affichage des compteurs et du délai, le filtre de période, la validation du motif et les appels de décision. En test manuel, connecter un conseiller, comparer les statistiques à la réponse de l'API B2, traiter une demande Telegram, puis vérifier que le tableau recharge son statut et ses indicateurs. Un utilisateur `Client` ne doit pas voir le lien et doit être redirigé vers « Accès refusé » s'il ouvre directement la route.
 
+### Notifications de décision (responsabilité B5)
+
+Le module `notification-service` consomme le topic `credit-request-events` et ne conserve que les événements `CREDIT_REQUEST_DECIDED`. Chaque notification est enregistrée avec l'identifiant UUID de l'événement comme clé unique; une nouvelle livraison du même événement ne crée donc pas de ligne supplémentaire. Les notifications sont stockées dans une base H2 fichier (`notification-service/notifications-db*` par défaut), indépendante de la durée de vie du consommateur. Tant que les événements n'ont pas expiré selon la politique de rétention Kafka, le même groupe reprend sa lecture après le redémarrage et enregistre les décisions manquées.
+
+L'API `GET http://localhost:9999/NOTIFICATION-SERVICE/notifications` est protégée par le rôle `Client`. Le sujet (`sub`) du JWT détermine les notifications retournées; le client ne peut pas fournir ni choisir un autre sujet. L'espace client `/credit-requests` affiche les notifications d'acceptation et de refus. Aucun endpoint de lecture conseiller n'est ajouté.
+
+Configurer `KAFKA_BOOTSTRAP_SERVERS` si le broker n'écoute pas sur `localhost:9092`, puis démarrer le service depuis la racine :
+
+```powershell
+.\mvnw.cmd -f notification-service\pom.xml spring-boot:run
+```
+
+Le fichier H2 par défaut persiste les notifications après un redémarrage du service. Pour utiliser un autre emplacement, définir `NOTIFICATION_DB_PATH` dans l'environnement local; ne pas supprimer ou remplacer le fichier de base pendant la démonstration.
+
+Vérifications automatisées :
+
+```powershell
+.\mvnw.cmd -f notification-service\pom.xml test
+```
+
+Le test de service vérifie l'idempotence et l'isolation par sujet; les tests API vérifient le rôle Client et l'absence d'accès sans authentification. Pour le parcours de reprise demandé dans le PDF :
+
+1. Démarrer Kafka, Keycloak, discovery, `credit-service`, `notification-service`, la Gateway et Angular.
+2. Arrêter `notification-service`, puis décider une demande avec un compte conseiller.
+3. Redémarrer `notification-service` avec le même `KAFKA_BOOTSTRAP_SERVERS`, le même `notification-service` group ID et le même `NOTIFICATION_DB_PATH`.
+4. Se connecter dans Angular avec le compte client propriétaire et vérifier que la décision apparaît dans « Notifications de décision ».
+5. Pour rejouer l'événement et vérifier l'absence de doublon, réémettre le même JSON (en conservant exactement son `eventId`) sur `credit-request-events`. Avec les scripts de la distribution Kafka sous Windows, le format clé/valeur est `clé:JSON` :
+
+```powershell
+$record = 'CR-REFERENCE:{"eventId":"UUID-DEJA-CONSOMME","eventType":"CREDIT_REQUEST_DECIDED","reference":"CR-REFERENCE","clientSubject":"SUBJECT-CLIENT","decision":"ACCEPTED","occurredAt":"2026-12-10T12:00:00Z"}'
+$record | .\bin\windows\kafka-console-producer.bat --bootstrap-server localhost:9092 --topic credit-request-events --property "parse.key=true" --property "key.separator=:"
+```
+
+La liste Angular doit toujours contenir une seule notification pour cet identifiant d'événement. Remplacer les valeurs d'exemple par celles d'un événement réellement consommé; la base H2 locale et les scripts Kafka ne sont pas à committer.
+
 ### Démarrage local
 
 Depuis la racine du dépôt, lancer chaque commande dans un terminal séparé, dans l'ordre :
@@ -202,6 +237,12 @@ Depuis la racine du dépôt, lancer chaque commande dans un terminal séparé, d
 
 ```powershell
 .\mvnw.cmd -f credit-service\pom.xml spring-boot:run
+```
+
+Après avoir démarré le broker Kafka :
+
+```powershell
+.\mvnw.cmd -f notification-service\pom.xml spring-boot:run
 ```
 
 ```powershell
@@ -269,4 +310,4 @@ Après avoir déposé une demande, envoyer `/status CR-...` au bot en conversati
 
 **Critère de vérification :** depuis un chat lié au client propriétaire, `/status <référence>` renvoie le statut; depuis un autre chat lié à un autre client, la même commande renvoie « Aucune demande trouvée pour cette référence dans votre compte. » Le test `telegramStatusToolOnlyRevealsRequestsOwnedByTheLinkedClient` couvre cette séparation.
 
-> **État d'intégration :** les tests automatisés couvrent le service, le flux de confirmation, la liaison, le suivi Telegram et le composant Angular. Le test complet avec Keycloak, le broker réel et l'API Telegram dépend de leurs configurations et de l'intégration finale du projet. Le tableau conseiller et le microservice de notifications relèvent de la responsabilité B et ne sont pas décrits ici comme réalisés.
+> **État d'intégration :** les tests automatisés couvrent les parcours client et Telegram, la liaison, le suivi Telegram, le tableau conseiller et le service/API de notifications. Le test complet avec Keycloak, le broker Kafka réel, le rejeu et l'API Telegram dépend de leurs configurations locales et reste à effectuer pour la démonstration finale.

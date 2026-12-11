@@ -2,6 +2,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { delay, of, throwError } from 'rxjs';
 import { CreditRequests } from './credit-requests';
 import { CreditRequest } from './credit-request.model';
+import { CreditNotification } from './credit-notification.model';
+import { CreditNotificationsService } from './credit-notifications.service';
 import { CreditRequestsService } from './credit-requests.service';
 
 describe('CreditRequests', () => {
@@ -10,6 +12,9 @@ describe('CreditRequests', () => {
   let service: {
     create: ReturnType<typeof vi.fn>;
     createTelegramLinkCode: ReturnType<typeof vi.fn>;
+    findMine: ReturnType<typeof vi.fn>;
+  };
+  let notificationsService: {
     findMine: ReturnType<typeof vi.fn>;
   };
 
@@ -22,6 +27,12 @@ describe('CreditRequests', () => {
     channel: 'TELEGRAM',
     submittedAt: '2026-12-09T12:00:00Z',
   };
+  const notification: CreditNotification = {
+    eventId: 'event-test',
+    reference: 'CR-test-reference',
+    decision: 'ACCEPTED',
+    occurredAt: '2026-12-10T12:00:00Z',
+  };
 
   beforeEach(async () => {
     service = {
@@ -29,10 +40,16 @@ describe('CreditRequests', () => {
       createTelegramLinkCode: vi.fn(),
       findMine: vi.fn().mockReturnValue(of([request])),
     };
+    notificationsService = {
+      findMine: vi.fn().mockReturnValue(of([notification])),
+    };
 
     await TestBed.configureTestingModule({
       imports: [CreditRequests],
-      providers: [{ provide: CreditRequestsService, useValue: service }],
+      providers: [
+        { provide: CreditRequestsService, useValue: service },
+        { provide: CreditNotificationsService, useValue: notificationsService },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(CreditRequests);
@@ -44,6 +61,24 @@ describe('CreditRequests', () => {
     expect(component.requests).toEqual([request]);
     expect(fixture.nativeElement.textContent).toContain('CR-test-reference');
     expect(fixture.nativeElement.textContent).toContain('Telegram');
+  });
+
+  it('loads and displays the client decision notifications', () => {
+    expect(notificationsService.findMine).toHaveBeenCalledOnce();
+    expect(component.notifications).toEqual([notification]);
+    expect(fixture.nativeElement.textContent).toContain('Votre demande CR-test-reference a été acceptée.');
+  });
+
+  it('reports notification loading failures without hiding credit requests', () => {
+    notificationsService.findMine.mockReturnValue(throwError(() => ({ status: 503 })));
+
+    fixture = TestBed.createComponent(CreditRequests);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    expect(component.requests).toEqual([request]);
+    expect(component.notificationLoadError).toContain('Une erreur est survenue');
+    expect(fixture.nativeElement.textContent).toContain('CR-test-reference');
   });
 
   it('does not submit a request with an invalid amount or duration', () => {

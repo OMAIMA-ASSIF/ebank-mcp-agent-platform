@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { Component, inject, OnInit } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { CreditRequest, CreateCreditRequest } from './credit-request.model';
+import { CreditNotification } from './credit-notification.model';
+import { CreditNotificationsService } from './credit-notifications.service';
 import { CreditRequestsService } from './credit-requests.service';
 
 @Component({
@@ -13,6 +15,7 @@ import { CreditRequestsService } from './credit-requests.service';
 })
 export class CreditRequests implements OnInit {
   private readonly creditRequestsService = inject(CreditRequestsService);
+  private readonly creditNotificationsService = inject(CreditNotificationsService);
 
   readonly form = new FormGroup({
     amount: new FormControl<number | null>(null, [Validators.required, Validators.min(0.01)]),
@@ -24,11 +27,15 @@ export class CreditRequests implements OnInit {
   });
 
   requests: CreditRequest[] = [];
+  notifications: CreditNotification[] = [];
   isLoading = false;
+  isLoadingNotifications = false;
   isSubmitting = false;
   hasLoadedRequests = false;
+  hasLoadedNotifications = false;
   successReference: string | null = null;
   loadError: string | null = null;
+  notificationLoadError: string | null = null;
   submitError: string | null = null;
   telegramLinkCode: string | null = null;
   telegramLinkExpiresAt: string | null = null;
@@ -37,6 +44,7 @@ export class CreditRequests implements OnInit {
 
   ngOnInit(): void {
     this.loadRequests();
+    this.loadNotifications();
   }
 
   submit(): void {
@@ -108,9 +116,26 @@ export class CreditRequests implements OnInit {
     });
   }
 
+  private loadNotifications(): void {
+    this.isLoadingNotifications = true;
+    this.notificationLoadError = null;
+    this.creditNotificationsService.findMine().subscribe({
+      next: (notifications) => {
+        this.notifications = notifications;
+        this.isLoadingNotifications = false;
+        this.hasLoadedNotifications = true;
+      },
+      error: (error: HttpErrorResponse) => {
+        this.isLoadingNotifications = false;
+        this.hasLoadedNotifications = true;
+        this.notificationLoadError = this.getErrorMessage(error);
+      },
+    });
+  }
+
   private getErrorMessage(error: HttpErrorResponse): string {
     if (error.status === 401 || error.status === 403) {
-      return 'Connectez-vous avec un compte client pour accéder à vos demandes.';
+      return 'Connectez-vous avec un compte client pour accéder à cet espace.';
     }
     return 'Une erreur est survenue. Vérifiez la connexion au service et réessayez.';
   }

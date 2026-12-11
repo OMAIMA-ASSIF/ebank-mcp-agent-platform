@@ -26,6 +26,12 @@ spring:
                 - Path=/CREDIT-SERVICE/**
               filters:
                 - StripPrefix=1
+            - id: notification-service
+              uri: lb://NOTIFICATION-SERVICE
+              predicates:
+                - Path=/NOTIFICATION-SERVICE/**
+              filters:
+                - StripPrefix=1
 
 #spring:
 #  cloud:
