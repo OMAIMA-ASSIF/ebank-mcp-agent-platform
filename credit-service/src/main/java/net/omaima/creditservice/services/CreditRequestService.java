@@ -4,6 +4,7 @@ import net.omaima.creditservice.entities.CreditRequest;
 import net.omaima.creditservice.enums.CreditRequestChannel;
 import net.omaima.creditservice.enums.CreditRequestStatus;
 import net.omaima.creditservice.events.CreditRequestCreatedEvent;
+import net.omaima.creditservice.events.CreditRequestDecisionEvent;
 import net.omaima.creditservice.repository.CreditRequestRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -93,7 +94,9 @@ public class CreditRequestService {
         }
 
         request.decide(decision, reason, Instant.now(clock));
-        return repository.save(request);
+        CreditRequest savedRequest = repository.save(request);
+        eventPublisher.publishEvent(CreditRequestDecisionEvent.from(savedRequest));
+        return savedRequest;
     }
 
     @Transactional(readOnly = true)

@@ -6,6 +6,7 @@ import net.omaima.creditservice.entities.TelegramAccount;
 import net.omaima.creditservice.enums.CreditRequestStatus;
 import net.omaima.creditservice.enums.CreditRequestChannel;
 import net.omaima.creditservice.events.CreditRequestCreatedEvent;
+import net.omaima.creditservice.events.CreditRequestDecisionEvent;
 import net.omaima.creditservice.repository.CreditRequestRepository;
 import net.omaima.creditservice.repository.TelegramAccountRepository;
 import net.omaima.creditservice.repository.TelegramLinkCodeRepository;
@@ -26,6 +27,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.concurrent.CompletableFuture;
@@ -73,7 +75,7 @@ class CreditRequestControllerTests {
     private ObjectMapper objectMapper;
 
     @MockitoBean
-    private KafkaTemplate<String, CreditRequestCreatedEvent> kafkaTemplate;
+    private KafkaTemplate<String, Object> kafkaTemplate;
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
@@ -357,6 +359,22 @@ class CreditRequestControllerTests {
         ).orElseThrow();
         assertThat(saved.getStatus()).isEqualTo(CreditRequestStatus.ACCEPTED);
         assertThat(saved.getDecidedAt()).isNotNull();
+        ArgumentCaptor<CreditRequestDecisionEvent> decisionEventCaptor =
+                ArgumentCaptor.forClass(CreditRequestDecisionEvent.class);
+        verify(kafkaTemplate).send(
+                eq("credit-request-events"),
+                eq(request.getReference()),
+                decisionEventCaptor.capture()
+        );
+        assertThat(decisionEventCaptor.getValue().eventId()).isNotNull();
+        assertThat(decisionEventCaptor.getValue().eventType()).isEqualTo("CREDIT_REQUEST_DECIDED");
+        assertThat(decisionEventCaptor.getValue().reference()).isEqualTo(request.getReference());
+        assertThat(decisionEventCaptor.getValue().clientSubject()).isEqualTo("client-a");
+        assertThat(decisionEventCaptor.getValue().decision()).isEqualTo("ACCEPTED");
+        assertThat(Duration.between(
+                decisionEventCaptor.getValue().occurredAt(),
+                saved.getDecidedAt()
+        ).abs().toNanos()).isLessThan(1_000_000L);
 
         mockMvc.perform(post("/advisor/credit-requests/{reference}/decision", request.getReference())
                         .with(advisorToken())
@@ -365,6 +383,11 @@ class CreditRequestControllerTests {
                                 {"decision":"REFUSED","reason":"Deuxième décision"}
                                 """))
                 .andExpect(status().isConflict());
+        verify(kafkaTemplate, times(1)).send(
+                eq("credit-request-events"),
+                eq(request.getReference()),
+                any(CreditRequestDecisionEvent.class)
+        );
     }
 
     @Test
@@ -397,6 +420,7 @@ class CreditRequestControllerTests {
                                 "x".repeat(2001)
                         ))))
                 .andExpect(status().isBadRequest());
+        verifyNoInteractions(kafkaTemplate);
 
         mockMvc.perform(post("/advisor/credit-requests/{reference}/decision", request.getReference())
                         .with(advisorToken())
@@ -408,6 +432,59 @@ class CreditRequestControllerTests {
                 .andExpect(jsonPath("$.status").value("REFUSED"))
                 .andExpect(jsonPath("$.decisionReason").value("Revenus insuffisants"))
                 .andExpect(jsonPath("$.decidedAt").isNotEmpty());
+
+        ArgumentCaptor<CreditRequestDecisionEvent> eventCaptor =
+                ArgumentCaptor.forClass(CreditRequestDecisionEvent.class);
+        verify(kafkaTemplate).send(
+                eq("credit-request-events"),
+                eq(request.getReference()),
+                eventCaptor.capture()
+        );
+        assertThat(eventCaptor.getValue().eventType()).isEqualTo("CREDIT_REQUEST_DECIDED");
+        assertThat(eventCaptor.getValue().decision()).isEqualTo("REFUSED");
+        assertThat(eventCaptor.getValue().eventId()).isNotNull();
+    }
+
+    @Test
+    void decisionEventsHaveUniqueIds() throws Exception {
+        CreditRequest accepted = saveRequest(
+                "CR-event-accepted",
+                "client-a",
+                CreditRequestStatus.PENDING,
+                Instant.parse("2026-03-01T10:00:00Z")
+        );
+        CreditRequest refused = saveRequest(
+                "CR-event-refused",
+                "client-b",
+                CreditRequestStatus.PENDING,
+                Instant.parse("2026-03-02T10:00:00Z")
+        );
+
+        mockMvc.perform(post("/advisor/credit-requests/{reference}/decision", accepted.getReference())
+                        .with(advisorToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"decision":"ACCEPTED"}
+                                """))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/advisor/credit-requests/{reference}/decision", refused.getReference())
+                        .with(advisorToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"decision":"REFUSED","reason":"Motif"}
+                                """))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<CreditRequestDecisionEvent> eventCaptor =
+                ArgumentCaptor.forClass(CreditRequestDecisionEvent.class);
+        verify(kafkaTemplate, times(2)).send(
+                eq("credit-request-events"),
+                anyString(),
+                eventCaptor.capture()
+        );
+        assertThat(eventCaptor.getAllValues())
+                .extracting(CreditRequestDecisionEvent::eventId)
+                .doesNotHaveDuplicates();
     }
 
     @Test

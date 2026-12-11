@@ -173,6 +173,12 @@ Le motif est obligatoire pour un refus; une demande déjà décidée ne peut pas
 .\mvnw.cmd -f credit-service\pom.xml '-Dtest=CreditRequestControllerTests' test
 ```
 
+### Événement Kafka de décision (responsabilité B3)
+
+Après validation et commit en base d'une décision, le service publie un événement `CREDIT_REQUEST_DECIDED` sur `credit-request-events`. Sa clé Kafka est la référence de demande; le message contient un identifiant UUID unique, le sujet client, le résultat (`ACCEPTED` ou `REFUSED`) et l'horodatage de décision. Les décisions refusées/incomplètes et les demandes déjà décidées ne produisent pas de nouvel événement. L'événement de création existant reste publié sur le même topic.
+
+Pour vérifier manuellement, démarrer un broker Kafka sur `localhost:9092` (ou définir `KAFKA_BOOTSTRAP_SERVERS`), décider une demande via l'API conseiller, puis lire `credit-request-events` et confirmer la clé, le type et l'identifiant unique de l'événement. Les tests automatisés vérifient le contenu envoyé par le producteur et l'absence de doublon après une seconde décision.
+
 ### Démarrage local
 
 Depuis la racine du dépôt, lancer chaque commande dans un terminal séparé, dans l'ordre :

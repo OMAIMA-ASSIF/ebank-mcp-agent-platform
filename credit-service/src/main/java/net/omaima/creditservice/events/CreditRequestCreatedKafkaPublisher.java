@@ -15,11 +15,11 @@ public class CreditRequestCreatedKafkaPublisher {
 
     private static final Logger logger = LoggerFactory.getLogger(CreditRequestCreatedKafkaPublisher.class);
 
-    private final KafkaTemplate<String, CreditRequestCreatedEvent> kafkaTemplate;
+    private final KafkaTemplate<String, Object> kafkaTemplate;
     private final String topic;
 
     public CreditRequestCreatedKafkaPublisher(
-            KafkaTemplate<String, CreditRequestCreatedEvent> kafkaTemplate,
+            KafkaTemplate<String, Object> kafkaTemplate,
             @Value("${app.kafka.credit-events-topic}") String topic
     ) {
         this.kafkaTemplate = kafkaTemplate;
