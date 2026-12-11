@@ -17,6 +17,11 @@
             <a class="nav-link" routerLink="/credit-requests">Demandes de crédit</a>
           </li>
         }
+        @if (authService.hasRole('Conseiller')) {
+          <li class="nav-item">
+            <a class="nav-link" routerLink="/advisor/credit-requests">Espace conseiller</a>
+          </li>
+        }
         <li class="nav-item">
           <a class="nav-link" routerLink="/bot">Bot</a>
         </li>

@@ -1,0 +1,155 @@
+<main class="container py-4">
+  <header class="mb-4">
+    <h1 class="h2">Demandes de crédit — conseiller</h1>
+    <p class="text-secondary mb-0">Consultez et traitez les demandes des clients.</p>
+  </header>
+
+  <section class="card shadow-sm mb-4" aria-labelledby="period-title">
+    <div class="card-body">
+      <h2 id="period-title" class="h5">Période de dépôt</h2>
+      <div class="row g-3 align-items-end">
+        <div class="col-sm-4">
+          <label class="form-label" for="period-from">Du</label>
+          <input id="period-from" class="form-control" type="date" [(ngModel)]="fromDate" />
+        </div>
+        <div class="col-sm-4">
+          <label class="form-label" for="period-to">Au</label>
+          <input id="period-to" class="form-control" type="date" [(ngModel)]="toDate" />
+        </div>
+        <div class="col-sm-4">
+          <button class="btn btn-primary" type="button" [disabled]="isLoading" (click)="applyDateFilter()">
+            Appliquer la période
+          </button>
+        </div>
+      </div>
+      @if (rangeError) {
+        <div class="alert alert-danger mt-3 mb-0" role="alert">{{ rangeError }}</div>
+      }
+    </div>
+  </section>
+
+  @if (isLoading) {
+    <div class="d-flex align-items-center gap-2 text-secondary mb-3" role="status">
+      <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+      Chargement du tableau de bord…
+    </div>
+  }
+
+  @if (loadError) {
+    <div class="alert alert-danger" role="alert">{{ loadError }}</div>
+  }
+  @if (decisionError) {
+    <div class="alert alert-danger" role="alert">{{ decisionError }}</div>
+  }
+  @if (decisionSuccess) {
+    <div class="alert alert-success" role="status">{{ decisionSuccess }}</div>
+  }
+
+  @if (statistics; as metrics) {
+    <section class="row g-3 mb-4" aria-label="Indicateurs des demandes">
+      <div class="col-md-3">
+        <article class="card h-100 shadow-sm"><div class="card-body">
+          <h2 class="h6 text-secondary">En attente</h2>
+          <p class="display-6 mb-0" data-testid="pending-count">{{ metrics.pendingCount }}</p>
+        </div></article>
+      </div>
+      <div class="col-md-3">
+        <article class="card h-100 shadow-sm"><div class="card-body">
+          <h2 class="h6 text-secondary">Acceptées</h2>
+          <p class="display-6 mb-0" data-testid="accepted-count">{{ metrics.acceptedCount }}</p>
+        </div></article>
+      </div>
+      <div class="col-md-3">
+        <article class="card h-100 shadow-sm"><div class="card-body">
+          <h2 class="h6 text-secondary">Refusées</h2>
+          <p class="display-6 mb-0" data-testid="refused-count">{{ metrics.refusedCount }}</p>
+        </div></article>
+      </div>
+      <div class="col-md-3">
+        <article class="card h-100 shadow-sm"><div class="card-body">
+          <h2 class="h6 text-secondary">Délai moyen dépôt → décision</h2>
+          <p class="h3 mb-0" data-testid="average-decision-time">
+            {{ metrics.averageDecisionTimeSeconds | number: '1.0-2' }} s
+          </p>
+        </div></article>
+      </div>
+    </section>
+  }
+
+  <section aria-labelledby="advisor-requests-title">
+    <h2 id="advisor-requests-title" class="h4 mb-3">Demandes déposées sur la période</h2>
+    @if (!isLoading && !loadError && requestsInPeriod.length === 0) {
+      <p class="text-secondary">Aucune demande sur cette période.</p>
+    }
+    @if (!loadError && requestsInPeriod.length > 0) {
+      <div class="table-responsive">
+        <table class="table table-striped align-middle">
+          <thead>
+            <tr>
+              <th scope="col">Référence</th>
+              <th scope="col">Montant</th>
+              <th scope="col">Durée</th>
+              <th scope="col">Canal</th>
+              <th scope="col">Dépôt</th>
+              <th scope="col">Statut / décision</th>
+              <th scope="col">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (request of requestsInPeriod; track request.reference) {
+              <tr>
+                <th scope="row">{{ request.reference }}</th>
+                <td>{{ request.amount | number: '1.2-2' }} €</td>
+                <td>{{ request.duration }} mois</td>
+                <td>{{ request.channel === 'TELEGRAM' ? 'Telegram' : 'Angular' }}</td>
+                <td>{{ request.submittedAt | date: 'short' }}</td>
+                <td>
+                  {{ request.statusLabel }}
+                  @if (request.decisionReason) {
+                    <div class="small text-secondary">Motif : {{ request.decisionReason }}</div>
+                  }
+                </td>
+                <td>
+                  @if (request.status === 'PENDING') {
+                    <div class="d-flex flex-column gap-2">
+                      <button
+                        class="btn btn-sm btn-success"
+                        type="button"
+                        [disabled]="decidingReference !== null"
+                        (click)="decide(request, 'ACCEPTED')"
+                      >
+                        Accepter
+                      </button>
+                      <label class="visually-hidden" [for]="'reason-' + request.reference">
+                        Motif du refus
+                      </label>
+                      <input
+                        class="form-control form-control-sm"
+                        [id]="'reason-' + request.reference"
+                        type="text"
+                        maxlength="2000"
+                        placeholder="Motif obligatoire"
+                        [value]="refusalReasons[request.reference] || ''"
+                        (input)="setRefusalReason(request.reference, $any($event.target).value)"
+                      />
+                      <button
+                        class="btn btn-sm btn-outline-danger"
+                        type="button"
+                        [disabled]="decidingReference !== null"
+                        (click)="decide(request, 'REFUSED')"
+                      >
+                        Refuser
+                      </button>
+                    </div>
+                  } @else {
+                    <span>Décision le {{ request.decidedAt | date: 'short' }}</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+</main>

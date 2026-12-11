@@ -179,6 +179,19 @@ Après validation et commit en base d'une décision, le service publie un évén
 
 Pour vérifier manuellement, démarrer un broker Kafka sur `localhost:9092` (ou définir `KAFKA_BOOTSTRAP_SERVERS`), décider une demande via l'API conseiller, puis lire `credit-request-events` et confirmer la clé, le type et l'identifiant unique de l'événement. Les tests automatisés vérifient le contenu envoyé par le producteur et l'absence de doublon après une seconde décision.
 
+### Tableau de bord conseiller Angular (responsabilité B4)
+
+Après connexion avec un utilisateur portant le rôle `Conseiller`, ouvrir `http://localhost:4200/advisor/credit-requests`. L'écran charge la liste des demandes et les compteurs En attente/Acceptées/Refusées, ainsi que le délai moyen dépôt→décision en secondes. Le filtre applique une période inclusive sur la date de dépôt; les deux canaux, Angular et Telegram, sont affichés. Une demande en attente peut être acceptée ou refusée avec un motif obligatoire. Le garde Angular améliore la navigation, mais le rôle est aussi vérifié côté API.
+
+Vérifications automatisées depuis le dossier `angular-front` :
+
+```powershell
+npm run build
+npx ng test --watch=false --ts-config tsconfig.advisor-dashboard.spec.json --include src/app/advisor-credit-requests/advisor-credit-requests.spec.ts
+```
+
+Le test ciblé vérifie l'affichage des compteurs et du délai, le filtre de période, la validation du motif et les appels de décision. En test manuel, connecter un conseiller, comparer les statistiques à la réponse de l'API B2, traiter une demande Telegram, puis vérifier que le tableau recharge son statut et ses indicateurs. Un utilisateur `Client` ne doit pas voir le lien et doit être redirigé vers « Accès refusé » s'il ouvre directement la route.
+
 ### Démarrage local
 
 Depuis la racine du dépôt, lancer chaque commande dans un terminal séparé, dans l'ordre :

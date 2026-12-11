@@ -9,6 +9,8 @@ export interface CreditRequest {
   statusLabel: string;
   channel: CreditRequestChannel;
   submittedAt: string;
+  decidedAt?: string | null;
+  decisionReason?: string | null;
 }
 
 export interface CreateCreditRequest {
