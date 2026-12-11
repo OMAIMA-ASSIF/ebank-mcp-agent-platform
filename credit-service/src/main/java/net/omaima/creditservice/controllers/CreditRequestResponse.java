@@ -14,7 +14,9 @@ public record CreditRequestResponse(
         CreditRequestStatus status,
         String statusLabel,
         CreditRequestChannel channel,
-        Instant submittedAt
+        Instant submittedAt,
+        Instant decidedAt,
+        String decisionReason
 ) {
     public static CreditRequestResponse from(CreditRequest request) {
         return new CreditRequestResponse(
@@ -24,7 +26,9 @@ public record CreditRequestResponse(
                 request.getStatus(),
                 request.getStatus().getLabel(),
                 request.getChannel(),
-                request.getSubmittedAt()
+                request.getSubmittedAt(),
+                request.getDecidedAt(),
+                request.getDecisionReason()
         );
     }
 }

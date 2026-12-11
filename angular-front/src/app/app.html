@@ -12,6 +12,16 @@
         <li class="nav-item">
           <a class="nav-link" routerLink="/accounts">Accounts</a>
         </li>
+        @if (authService.hasRole('Client')) {
+          <li class="nav-item">
+            <a class="nav-link" routerLink="/credit-requests">Demandes de crédit</a>
+          </li>
+        }
+        @if (authService.hasRole('Conseiller')) {
+          <li class="nav-item">
+            <a class="nav-link" routerLink="/advisor/credit-requests">Espace conseiller</a>
+          </li>
+        }
         <li class="nav-item">
           <a class="nav-link" routerLink="/bot">Bot</a>
         </li>
@@ -30,13 +40,19 @@
           <a class="nav-link disabled" href="#" tabindex="-1" aria-disabled="true">Disabled</a>
         </li>
       </ul>
-      <form class="d-flex">
-        <input class="form-control me-2" type="search" placeholder="Search" aria-label="Search">
-        <button class="btn btn-outline-success" type="submit">Search</button>
-      </form>
+      @if (authService.isAuthenticated()) {
+        <button class="btn btn-outline-secondary" type="button" (click)="authService.logout()">Déconnexion</button>
+      } @else {
+        <button class="btn btn-outline-primary" type="button" (click)="authService.login()">Connexion</button>
+      }
     </div>
   </div>
 </nav>
+@if (authService.initializationError(); as error) {
+  <div class="alert alert-warning m-3" role="alert">
+    Authentification indisponible : {{ error }}
+  </div>
+}
 <router-outlet>
 
 </router-outlet>

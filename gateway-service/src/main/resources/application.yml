@@ -7,11 +7,31 @@ spring:
             cors-configurations:
               '[/**]':
                 allowedOrigins:
-                  - "*"
+                  - "${ANGULAR_ALLOWED_ORIGIN:http://localhost:4200}"
                 allowedMethods:
-                  - "*"
+                  - GET
+                  - POST
+                  - PUT
+                  - PATCH
+                  - DELETE
+                  - OPTIONS
                 allowedHeaders:
-                  - "*"
+                  - Authorization
+                  - Content-Type
+                  - Accept
+          routes:
+            - id: credit-service
+              uri: lb://CREDIT-SERVICE
+              predicates:
+                - Path=/CREDIT-SERVICE/**
+              filters:
+                - StripPrefix=1
+            - id: notification-service
+              uri: lb://NOTIFICATION-SERVICE
+              predicates:
+                - Path=/NOTIFICATION-SERVICE/**
+              filters:
+                - StripPrefix=1
 
 #spring:
 #  cloud:

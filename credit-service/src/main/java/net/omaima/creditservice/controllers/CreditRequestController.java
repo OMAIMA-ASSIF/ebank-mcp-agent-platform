@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import net.omaima.creditservice.entities.CreditRequest;
 import net.omaima.creditservice.enums.CreditRequestChannel;
 import net.omaima.creditservice.services.CreditRequestService;
+import net.omaima.creditservice.services.TelegramAccountLinkService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -23,9 +25,27 @@ import java.util.List;
 public class CreditRequestController {
 
     private final CreditRequestService service;
+    private final TelegramAccountLinkService telegramAccountLinkService;
 
-    public CreditRequestController(CreditRequestService service) {
+    public CreditRequestController(
+            CreditRequestService service,
+            TelegramAccountLinkService telegramAccountLinkService
+    ) {
         this.service = service;
+        this.telegramAccountLinkService = telegramAccountLinkService;
+    }
+
+    @PostMapping("/telegram-link")
+    public TelegramLinkCodeResponse createTelegramLinkCode(Principal principal) {
+        TelegramAccountLinkService.LinkCode linkCode =
+                telegramAccountLinkService.issueCode(authenticatedSubject(principal));
+        return new TelegramLinkCodeResponse(linkCode.code(), linkCode.expiresAt());
+    }
+
+    @PostMapping("/telegram-link/consume")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void consumeTelegramLinkCode(@Valid @RequestBody ConsumeTelegramLinkRequest request) {
+        telegramAccountLinkService.linkChat(request.code(), request.telegramChatId());
     }
 
     @PostMapping

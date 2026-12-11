@@ -45,6 +45,12 @@ public class CreditRequest {
     @Column(nullable = false, updatable = false)
     private Instant submittedAt;
 
+    @Column(name = "decided_at")
+    private Instant decidedAt;
+
+    @Column(name = "decision_reason", length = 2000)
+    private String decisionReason;
+
     protected CreditRequest() {
     }
 
@@ -96,5 +102,29 @@ public class CreditRequest {
 
     public Instant getSubmittedAt() {
         return submittedAt;
+    }
+
+    public Instant getDecidedAt() {
+        return decidedAt;
+    }
+
+    public String getDecisionReason() {
+        return decisionReason;
+    }
+
+    public void decide(CreditRequestStatus decision, String reason, Instant decisionTime) {
+        if (status != CreditRequestStatus.PENDING) {
+            throw new IllegalStateException("Only a pending credit request can be decided.");
+        }
+        if (decision != CreditRequestStatus.ACCEPTED && decision != CreditRequestStatus.REFUSED) {
+            throw new IllegalArgumentException("A decision must be ACCEPTED or REFUSED.");
+        }
+        if (decision == CreditRequestStatus.REFUSED && (reason == null || reason.isBlank())) {
+            throw new IllegalArgumentException("A refusal reason is required.");
+        }
+
+        status = decision;
+        decisionReason = decision == CreditRequestStatus.REFUSED ? reason.strip() : null;
+        decidedAt = decisionTime;
     }
 }

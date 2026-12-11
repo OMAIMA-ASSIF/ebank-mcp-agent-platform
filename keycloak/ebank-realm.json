@@ -1,0 +1,38 @@
+{
+  "realm": "ebank",
+  "enabled": true,
+  "roles": {
+    "realm": [
+      {
+        "name": "Client"
+      },
+      {
+        "name": "Conseiller"
+      },
+      {
+        "name": "TELEGRAM_BOT"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "ebank-angular",
+      "name": "EBank Angular",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:4200/*"
+      ],
+      "webOrigins": [
+        "http://localhost:4200"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:4200/*"
+      }
+    }
+  ]
+}
