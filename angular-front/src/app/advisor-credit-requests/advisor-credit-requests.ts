@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { forkJoin } from 'rxjs';
 import {
@@ -24,33 +24,33 @@ export class AdvisorCreditRequests implements OnInit {
 
   fromDate = this.firstDayOfMonth;
   toDate = this.today;
-  appliedFromDate = this.firstDayOfMonth;
-  appliedToDate = this.today;
-  requests: AdvisorCreditRequest[] = [];
-  statistics: CreditRequestStatistics | null = null;
+  readonly appliedFromDate = signal(this.firstDayOfMonth);
+  readonly appliedToDate = signal(this.today);
+  readonly requests = signal<AdvisorCreditRequest[]>([]);
+  readonly statistics = signal<CreditRequestStatistics | null>(null);
   refusalReasons: Record<string, string> = {};
-  isLoading = false;
-  decidingReference: string | null = null;
-  rangeError: string | null = null;
-  loadError: string | null = null;
-  decisionError: string | null = null;
-  decisionSuccess: string | null = null;
+  readonly isLoading = signal(false);
+  readonly decidingReference = signal<string | null>(null);
+  readonly rangeError = signal<string | null>(null);
+  readonly loadError = signal<string | null>(null);
+  readonly decisionError = signal<string | null>(null);
+  readonly decisionSuccess = signal<string | null>(null);
 
   ngOnInit(): void {
     this.loadDashboard();
   }
 
   get requestsInPeriod(): AdvisorCreditRequest[] {
-    return this.requests.filter((request) => {
+    return this.requests().filter((request) => {
       const submittedDate = request.submittedAt.slice(0, 10);
-      return submittedDate >= this.appliedFromDate && submittedDate <= this.appliedToDate;
+      return submittedDate >= this.appliedFromDate() && submittedDate <= this.appliedToDate();
     });
   }
 
   applyDateFilter(): void {
-    this.rangeError = null;
+    this.rangeError.set(null);
     if (!this.fromDate || !this.toDate || this.fromDate > this.toDate) {
-      this.rangeError = 'Choisissez une période valide : la date de début doit précéder la date de fin.';
+      this.rangeError.set('Choisissez une période valide : la date de début doit précéder la date de fin.');
       return;
     }
 
@@ -62,36 +62,36 @@ export class AdvisorCreditRequests implements OnInit {
   }
 
   decide(request: AdvisorCreditRequest, decision: CreditRequestDecision): void {
-    this.decisionError = null;
-    this.decisionSuccess = null;
+    this.decisionError.set(null);
+    this.decisionSuccess.set(null);
 
     const body: DecideCreditRequest = { decision };
     if (decision === 'REFUSED') {
       const reason = this.refusalReasons[request.reference]?.trim();
       if (!reason) {
-        this.decisionError = `Saisissez un motif pour refuser la demande ${request.reference}.`;
+        this.decisionError.set(`Saisissez un motif pour refuser la demande ${request.reference}.`);
         return;
       }
       body.reason = reason;
     }
 
-    this.decidingReference = request.reference;
+    this.decidingReference.set(request.reference);
     this.service.decide(request.reference, body).subscribe({
       next: () => {
-        this.decidingReference = null;
-        this.decisionSuccess = `La demande ${request.reference} a été traitée.`;
+        this.decidingReference.set(null);
+        this.decisionSuccess.set(`La demande ${request.reference} a été traitée.`);
         this.loadDashboard();
       },
       error: (error: HttpErrorResponse) => {
-        this.decidingReference = null;
-        this.decisionError = this.getErrorMessage(error);
+        this.decidingReference.set(null);
+        this.decisionError.set(this.getErrorMessage(error));
       },
     });
   }
 
   private loadDashboard(): void {
-    this.isLoading = true;
-    this.loadError = null;
+    this.isLoading.set(true);
+    this.loadError.set(null);
     const from = this.fromDate;
     const to = this.toDate;
 
@@ -100,15 +100,15 @@ export class AdvisorCreditRequests implements OnInit {
       statistics: this.service.getStatistics(from, to),
     }).subscribe({
       next: ({ requests, statistics }) => {
-        this.requests = requests;
-        this.statistics = statistics;
-        this.appliedFromDate = from;
-        this.appliedToDate = to;
-        this.isLoading = false;
+        this.requests.set(requests);
+        this.statistics.set(statistics);
+        this.appliedFromDate.set(from);
+        this.appliedToDate.set(to);
+        this.isLoading.set(false);
       },
       error: (error: HttpErrorResponse) => {
-        this.isLoading = false;
-        this.loadError = this.getErrorMessage(error);
+        this.isLoading.set(false);
+        this.loadError.set(this.getErrorMessage(error));
       },
     });
   }

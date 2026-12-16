@@ -58,14 +58,14 @@ describe('CreditRequests', () => {
   });
 
   it('loads the client requests and shows their channel', () => {
-    expect(component.requests).toEqual([request]);
+    expect(component.requests()).toEqual([request]);
     expect(fixture.nativeElement.textContent).toContain('CR-test-reference');
     expect(fixture.nativeElement.textContent).toContain('Telegram');
   });
 
   it('loads and displays the client decision notifications', () => {
     expect(notificationsService.findMine).toHaveBeenCalledOnce();
-    expect(component.notifications).toEqual([notification]);
+    expect(component.notifications()).toEqual([notification]);
     expect(fixture.nativeElement.textContent).toContain('Votre demande CR-test-reference a été acceptée.');
   });
 
@@ -76,8 +76,8 @@ describe('CreditRequests', () => {
     component = fixture.componentInstance;
     fixture.detectChanges();
 
-    expect(component.requests).toEqual([request]);
-    expect(component.notificationLoadError).toContain('Une erreur est survenue');
+    expect(component.requests()).toEqual([request]);
+    expect(component.notificationLoadError()).toContain('Une erreur est survenue');
     expect(fixture.nativeElement.textContent).toContain('CR-test-reference');
   });
 
@@ -119,16 +119,19 @@ describe('CreditRequests', () => {
     expect(fixture.nativeElement.textContent).toContain('Connectez-vous avec un compte client');
   });
 
-  it('displays the one-time Telegram link code returned by the API', () => {
+  it('updates the Telegram link UI after the asynchronous API response', async () => {
     service.createTelegramLinkCode.mockReturnValue(of({
       code: 'one-time-code',
       expiresAt: '2026-12-09T12:10:00Z',
-    }));
+    }).pipe(delay(0)));
+    fixture.autoDetectChanges();
 
     fixture.nativeElement.querySelector('button[type="button"]').click();
-    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Génération en cours…');
+    await fixture.whenStable();
 
     expect(service.createTelegramLinkCode).toHaveBeenCalledOnce();
     expect(fixture.nativeElement.textContent).toContain('/link one-time-code');
+    expect(fixture.nativeElement.textContent).not.toContain('Génération en cours…');
   });
 });

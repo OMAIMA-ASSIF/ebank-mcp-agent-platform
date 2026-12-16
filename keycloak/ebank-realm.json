@@ -14,6 +14,32 @@
       }
     ]
   },
+  "users": [
+    {
+      "username": "client-demo",
+      "enabled": true,
+      "emailVerified": false,
+      "realmRoles": [
+        "Client"
+      ]
+    },
+    {
+      "username": "advisor-demo",
+      "enabled": true,
+      "emailVerified": false,
+      "realmRoles": [
+        "Conseiller"
+      ]
+    },
+    {
+      "username": "client-other",
+      "enabled": true,
+      "emailVerified": false,
+      "realmRoles": [
+        "Client"
+      ]
+    }
+  ],
   "clients": [
     {
       "clientId": "ebank-angular",

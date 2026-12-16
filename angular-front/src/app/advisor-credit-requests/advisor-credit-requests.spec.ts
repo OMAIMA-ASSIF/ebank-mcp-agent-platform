@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { delay, of, throwError } from 'rxjs';
 import {
   AdvisorCreditRequest,
   CreditRequestStatistics,
@@ -64,6 +64,21 @@ describe('AdvisorCreditRequests', () => {
     expect(fixture.nativeElement.querySelector('[data-testid="average-decision-time"]').textContent).toContain('5,400');
   });
 
+  it('updates the dashboard when the API responds asynchronously', async () => {
+    service.findAll.mockReturnValue(of([pendingRequest]).pipe(delay(0)));
+    service.getStatistics.mockReturnValue(of(statistics).pipe(delay(0)));
+
+    fixture = TestBed.createComponent(AdvisorCreditRequests);
+    component = fixture.componentInstance;
+    fixture.autoDetectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Chargement du tableau de bord…');
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.textContent).toContain('CR-advisor-pending');
+    expect(fixture.nativeElement.textContent).not.toContain('Chargement du tableau de bord…');
+  });
+
   it('requests statistics for the chosen period and filters listed requests by deposit date', () => {
     const outsidePeriod: AdvisorCreditRequest = {
       ...pendingRequest,
@@ -89,7 +104,7 @@ describe('AdvisorCreditRequests', () => {
     component.applyDateFilter();
 
     expect(service.getStatistics).toHaveBeenCalledOnce();
-    expect(component.rangeError).toContain('période valide');
+    expect(component.rangeError()).toContain('période valide');
   });
 
   it('requires a refusal reason and sends the trimmed reason to the API', () => {

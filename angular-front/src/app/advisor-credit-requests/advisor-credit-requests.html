@@ -17,35 +17,35 @@
           <input id="period-to" class="form-control" type="date" [(ngModel)]="toDate" />
         </div>
         <div class="col-sm-4">
-          <button class="btn btn-primary" type="button" [disabled]="isLoading" (click)="applyDateFilter()">
+          <button class="btn btn-primary" type="button" [disabled]="isLoading()" (click)="applyDateFilter()">
             Appliquer la période
           </button>
         </div>
       </div>
-      @if (rangeError) {
-        <div class="alert alert-danger mt-3 mb-0" role="alert">{{ rangeError }}</div>
+      @if (rangeError()) {
+        <div class="alert alert-danger mt-3 mb-0" role="alert">{{ rangeError() }}</div>
       }
     </div>
   </section>
 
-  @if (isLoading) {
+  @if (isLoading()) {
     <div class="d-flex align-items-center gap-2 text-secondary mb-3" role="status">
       <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
       Chargement du tableau de bord…
     </div>
   }
 
-  @if (loadError) {
-    <div class="alert alert-danger" role="alert">{{ loadError }}</div>
+  @if (loadError()) {
+    <div class="alert alert-danger" role="alert">{{ loadError() }}</div>
   }
-  @if (decisionError) {
-    <div class="alert alert-danger" role="alert">{{ decisionError }}</div>
+  @if (decisionError()) {
+    <div class="alert alert-danger" role="alert">{{ decisionError() }}</div>
   }
-  @if (decisionSuccess) {
-    <div class="alert alert-success" role="status">{{ decisionSuccess }}</div>
+  @if (decisionSuccess()) {
+    <div class="alert alert-success" role="status">{{ decisionSuccess() }}</div>
   }
 
-  @if (statistics; as metrics) {
+  @if (statistics(); as metrics) {
     <section class="row g-3 mb-4" aria-label="Indicateurs des demandes">
       <div class="col-md-3">
         <article class="card h-100 shadow-sm"><div class="card-body">
@@ -78,10 +78,10 @@
 
   <section aria-labelledby="advisor-requests-title">
     <h2 id="advisor-requests-title" class="h4 mb-3">Demandes déposées sur la période</h2>
-    @if (!isLoading && !loadError && requestsInPeriod.length === 0) {
+    @if (!isLoading() && !loadError() && requestsInPeriod.length === 0) {
       <p class="text-secondary">Aucune demande sur cette période.</p>
     }
-    @if (!loadError && requestsInPeriod.length > 0) {
+    @if (!loadError() && requestsInPeriod.length > 0) {
       <div class="table-responsive">
         <table class="table table-striped align-middle">
           <thead>
@@ -115,7 +115,7 @@
                       <button
                         class="btn btn-sm btn-success"
                         type="button"
-                        [disabled]="decidingReference !== null"
+                        [disabled]="decidingReference() !== null"
                         (click)="decide(request, 'ACCEPTED')"
                       >
                         Accepter
@@ -135,7 +135,7 @@
                       <button
                         class="btn btn-sm btn-outline-danger"
                         type="button"
-                        [disabled]="decidingReference !== null"
+                        [disabled]="decidingReference() !== null"
                         (click)="decide(request, 'REFUSED')"
                       >
                         Refuser

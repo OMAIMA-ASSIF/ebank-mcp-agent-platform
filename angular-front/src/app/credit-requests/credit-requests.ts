@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { CreditRequest, CreateCreditRequest } from './credit-request.model';
 import { CreditNotification } from './credit-notification.model';
@@ -26,21 +26,21 @@ export class CreditRequests implements OnInit {
     ]),
   });
 
-  requests: CreditRequest[] = [];
-  notifications: CreditNotification[] = [];
-  isLoading = false;
-  isLoadingNotifications = false;
-  isSubmitting = false;
-  hasLoadedRequests = false;
-  hasLoadedNotifications = false;
-  successReference: string | null = null;
-  loadError: string | null = null;
-  notificationLoadError: string | null = null;
-  submitError: string | null = null;
-  telegramLinkCode: string | null = null;
-  telegramLinkExpiresAt: string | null = null;
-  telegramLinkError: string | null = null;
-  isCreatingTelegramLink = false;
+  readonly requests = signal<CreditRequest[]>([]);
+  readonly notifications = signal<CreditNotification[]>([]);
+  readonly isLoading = signal(false);
+  readonly isLoadingNotifications = signal(false);
+  readonly isSubmitting = signal(false);
+  readonly hasLoadedRequests = signal(false);
+  readonly hasLoadedNotifications = signal(false);
+  readonly successReference = signal<string | null>(null);
+  readonly loadError = signal<string | null>(null);
+  readonly notificationLoadError = signal<string | null>(null);
+  readonly submitError = signal<string | null>(null);
+  readonly telegramLinkCode = signal<string | null>(null);
+  readonly telegramLinkExpiresAt = signal<string | null>(null);
+  readonly telegramLinkError = signal<string | null>(null);
+  readonly isCreatingTelegramLink = signal(false);
 
   ngOnInit(): void {
     this.loadRequests();
@@ -48,8 +48,8 @@ export class CreditRequests implements OnInit {
   }
 
   submit(): void {
-    this.successReference = null;
-    this.submitError = null;
+    this.successReference.set(null);
+    this.submitError.set(null);
 
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -63,72 +63,72 @@ export class CreditRequests implements OnInit {
     }
 
     const request: CreateCreditRequest = { amount, duration };
-    this.isSubmitting = true;
+    this.isSubmitting.set(true);
     this.creditRequestsService.create(request).subscribe({
       next: (created) => {
-        this.isSubmitting = false;
-        this.successReference = created.reference;
+        this.isSubmitting.set(false);
+        this.successReference.set(created.reference);
         this.form.reset();
         this.loadRequests();
       },
       error: (error: HttpErrorResponse) => {
-        this.isSubmitting = false;
-        this.submitError = this.getErrorMessage(error);
+        this.isSubmitting.set(false);
+        this.submitError.set(this.getErrorMessage(error));
       },
     });
   }
 
   createTelegramLink(): void {
-    this.telegramLinkError = null;
-    this.telegramLinkCode = null;
-    this.telegramLinkExpiresAt = null;
-    this.isCreatingTelegramLink = true;
+    this.telegramLinkError.set(null);
+    this.telegramLinkCode.set(null);
+    this.telegramLinkExpiresAt.set(null);
+    this.isCreatingTelegramLink.set(true);
 
     this.creditRequestsService.createTelegramLinkCode().subscribe({
       next: (link) => {
-        this.telegramLinkCode = link.code;
-        this.telegramLinkExpiresAt = link.expiresAt;
-        this.isCreatingTelegramLink = false;
+        this.telegramLinkCode.set(link.code);
+        this.telegramLinkExpiresAt.set(link.expiresAt);
+        this.isCreatingTelegramLink.set(false);
       },
       error: (error: HttpErrorResponse) => {
-        this.isCreatingTelegramLink = false;
-        this.telegramLinkError = error.status === 409
+        this.isCreatingTelegramLink.set(false);
+        this.telegramLinkError.set(error.status === 409
           ? 'Un compte Telegram est déjà lié à votre compte.'
-          : this.getErrorMessage(error);
+          : this.getErrorMessage(error));
       },
     });
   }
 
   private loadRequests(): void {
-    this.isLoading = true;
-    this.loadError = null;
+    this.isLoading.set(true);
+    this.loadError.set(null);
     this.creditRequestsService.findMine().subscribe({
       next: (requests) => {
-        this.requests = requests;
-        this.isLoading = false;
-        this.hasLoadedRequests = true;
+        this.requests.set(requests);
+        this.isLoading.set(false);
+        this.hasLoadedRequests.set(true);
       },
       error: (error: HttpErrorResponse) => {
-        this.isLoading = false;
-        this.hasLoadedRequests = true;
-        this.loadError = this.getErrorMessage(error);
+        this.isLoading.set(false);
+        this.hasLoadedRequests.set(true);
+        this.loadError.set(this.getErrorMessage(error));
       },
     });
   }
 
   private loadNotifications(): void {
-    this.isLoadingNotifications = true;
-    this.notificationLoadError = null;
+    this.isLoadingNotifications.set(true);
+    this.notificationLoadError.set(null);
     this.creditNotificationsService.findMine().subscribe({
       next: (notifications) => {
-        this.notifications = notifications;
-        this.isLoadingNotifications = false;
-        this.hasLoadedNotifications = true;
+        this.notifications.set(notifications);
+        this.isLoadingNotifications.set(false);
+        this.hasLoadedNotifications.set(true);
       },
       error: (error: HttpErrorResponse) => {
-        this.isLoadingNotifications = false;
-        this.hasLoadedNotifications = true;
-        this.notificationLoadError = this.getErrorMessage(error);
+        this.isLoadingNotifications.set(false);
+        this.hasLoadedNotifications.set(true);
+        this.notificationLoadError.set(this.getErrorMessage(error));
       },
     });
   }
